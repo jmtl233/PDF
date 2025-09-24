@@ -1,0 +1,140 @@
+{% extends 'base.html' %}
+{% load static %}
+
+{% block title %}上传PDF文档{% endblock %}
+
+{% block content %}
+<div class="row justify-content-center">
+    <div class="col-lg-8">
+        <div class="card">
+            <div class="card-header bg-primary text-white">
+                <h4 class="mb-0">
+                    <i class="fas fa-upload me-2"></i>上传PDF文档
+                </h4>
+            </div>
+            
+            <div class="card-body">
+                <div class="alert alert-info">
+                    <i class="fas fa-info-circle me-2"></i>
+                    <strong>说明：</strong>
+                    <ul class="mb-0 mt-2">
+                        <li>支持上传PDF格式的电路图文档</li>
+                        <li>文件大小限制：50MB以内</li>
+                        <li>上传后系统会自动提取文本内容用于搜索</li>
+                        <li>建议填写准确的文档标题和描述</li>
+                    </ul>
+                </div>
+                
+                <form method="post" enctype="multipart/form-data" id="uploadForm">
+                    {% csrf_token %}
+                    
+                    <div class="mb-3">
+                        <label for="{{ form.title.id_for_label }}" class="form-label">
+                            <i class="fas fa-heading me-1"></i>{{ form.title.label }}
+                        </label>
+                        {{ form.title }}
+                        {% if form.title.errors %}
+                            <div class="text-danger mt-1">
+                                {% for error in form.title.errors %}
+                                    <small>{{ error }}</small>
+                                {% endfor %}
+                            </div>
+                        {% endif %}
+                    </div>
+                    
+                    <div class="mb-3">
+                        <label for="{{ form.file.id_for_label }}" class="form-label">
+                            <i class="fas fa-file-pdf me-1"></i>{{ form.file.label }}
+                        </label>
+                        {{ form.file }}
+                        {% if form.file.errors %}
+                            <div class="text-danger mt-1">
+                                {% for error in form.file.errors %}
+                                    <small>{{ error }}</small>
+                                {% endfor %}
+                            </div>
+                        {% endif %}
+                        <div class="form-text">请选择PDF文件（最大50MB）</div>
+                    </div>
+                    
+                    <div class="mb-3">
+                        <label for="{{ form.description.id_for_label }}" class="form-label">
+                            <i class="fas fa-align-left me-1"></i>{{ form.description.label }}
+                        </label>
+                        {{ form.description }}
+                        {% if form.description.errors %}
+                            <div class="text-danger mt-1">
+                                {% for error in form.description.errors %}
+                                    <small>{{ error }}</small>
+                                {% endfor %}
+                            </div>
+                        {% endif %}
+                    </div>
+                    
+                    <div class="d-grid gap-2 d-md-flex justify-content-md-end">
+                        <a href="{% url 'pdfs:pdf_list' %}" class="btn btn-secondary">
+                            <i class="fas fa-arrow-left me-1"></i>返回列表
+                        </a>
+                        <button type="submit" class="btn btn-primary" id="submitBtn">
+                            <i class="fas fa-upload me-1"></i>上传文档
+                        </button>
+                    </div>
+                </form>
+            </div>
+        </div>
+        
+        <!-- 上传进度 -->
+        <div id="uploadProgress" class="card mt-3" style="display: none;">
+            <div class="card-body">
+                <h6>正在上传和处理文档...</h6>
+                <div class="progress">
+                    <div class="progress-bar progress-bar-striped progress-bar-animated" 
+                         style="width: 0%" id="progressBar"></div>
+                </div>
+                <div class="mt-2">
+                    <small class="text-muted">
+                        <i class="fas fa-clock me-1"></i>
+                        上传完成后，系统将自动提取PDF文本内容，请耐心等待...
+                    </small>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+document.getElementById('uploadForm').addEventListener('submit', function(e) {
+    // 显示上传进度
+    document.getElementById('uploadProgress').style.display = 'block';
+    document.getElementById('submitBtn').disabled = true;
+    document.getElementById('submitBtn').innerHTML = '<i class="fas fa-spinner fa-spin me-1"></i>上传中...';
+    
+    // 模拟进度条
+    let progress = 0;
+    const progressBar = document.getElementById('progressBar');
+    const interval = setInterval(function() {
+        progress += Math.random() * 10;
+        if (progress >= 90) {
+            progress = 90;
+            clearInterval(interval);
+        }
+        progressBar.style.width = progress + '%';
+    }, 100);
+});
+
+// 文件选择时自动填充标题
+document.getElementById('{{ form.file.id_for_label }}').addEventListener('change', function(e) {
+    const file = e.target.files[0];
+    const titleInput = document.getElementById('{{ form.title.id_for_label }}');
+    
+    if (file && !titleInput.value) {
+        // 从文件名提取标题（去掉扩展名）
+        const filename = file.name;
+        const title = filename.substring(0, filename.lastIndexOf('.')) || filename;
+        titleInput.value = title;
+    }
+});
+</script>
+{% endblock %}

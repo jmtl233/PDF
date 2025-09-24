@@ -1,0 +1,161 @@
+{% extends 'base.html' %}
+{% load static %}
+
+{% block title %}{{ title }}{% endblock %}
+
+{% block content %}
+<div class="row">
+    <div class="col-12">
+        <div class="d-flex justify-content-between align-items-center mb-4">
+            <h1 class="h2">
+                <i class="fas fa-file-pdf text-danger me-2"></i>PDF电路图文档库
+            </h1>
+            <div>
+                <a href="{% url 'pdfs:pdf_upload' %}" class="btn btn-primary">
+                    <i class="fas fa-upload me-1"></i>上传新PDF
+                </a>
+                <a href="{% url 'pdfs:pdf_search' %}" class="btn btn-success">
+                    <i class="fas fa-search me-1"></i>搜索文档
+                </a>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- 快速搜索框 -->
+<div class="row mb-4">
+    <div class="col-12">
+        <div class="card">
+            <div class="card-body">
+                <form method="post" action="{% url 'pdfs:pdf_search' %}" class="d-flex">
+                    {% csrf_token %}
+                    <input type="text" name="query" class="form-control me-2" 
+                           placeholder="快速搜索：输入关键词如油门踏板、挂车控制模块等...">
+                    <button type="submit" class="btn btn-outline-primary">
+                        <i class="fas fa-search"></i> 搜索
+                    </button>
+                </form>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- PDF文档列表 -->
+<div class="row">
+    {% if pdfs %}
+        {% for pdf in pdfs %}
+        <div class="col-lg-6 col-xl-4 mb-4">
+            <div class="card h-100">
+                <div class="card-body">
+                    <h5 class="card-title">
+                        <i class="fas fa-file-pdf text-danger me-2"></i>
+                        {{ pdf.title }}
+                    </h5>
+                    
+                    {% if pdf.description %}
+                    <p class="card-text text-muted">{{ pdf.description|truncatewords:20 }}</p>
+                    {% endif %}
+                    
+                    <div class="row text-center mb-3">
+                        <div class="col">
+                            <small class="text-muted">
+                                <i class="fas fa-file-alt me-1"></i>
+                                {{ pdf.total_pages }} 页
+                            </small>
+                        </div>
+                        <div class="col">
+                            <small class="text-muted">
+                                <i class="fas fa-hdd me-1"></i>
+                                {{ pdf.get_file_size_display }}
+                            </small>
+                        </div>
+                    </div>
+                    
+                    <div class="mb-3">
+                        <small class="text-muted">
+                            <i class="fas fa-clock me-1"></i>
+                            上传时间：{{ pdf.uploaded_at|date:"Y-m-d H:i" }}
+                        </small>
+                    </div>
+                    
+                    {% if pdf.is_processed %}
+                        <span class="badge bg-success mb-2">
+                            <i class="fas fa-check me-1"></i>已处理
+                        </span>
+                    {% else %}
+                        <span class="badge bg-warning mb-2">
+                            <i class="fas fa-clock me-1"></i>处理中
+                        </span>
+                    {% endif %}
+                </div>
+                
+                <div class="card-footer bg-transparent">
+                    <div class="d-grid gap-2">
+                        <a href="{% url 'pdfs:pdf_detail' pdf.pk %}" class="btn btn-primary">
+                            <i class="fas fa-eye me-1"></i>查看详情
+                        </a>
+                        {% if pdf.is_processed %}
+                        <form method="post" action="{% url 'pdfs:pdf_search' %}" class="d-grid">
+                            {% csrf_token %}
+                            <input type="hidden" name="pdf_id" value="{{ pdf.id }}">
+                            <input type="text" name="query" class="form-control form-control-sm mb-2" 
+                                   placeholder="在此文档中搜索...">
+                            <button type="submit" class="btn btn-outline-success btn-sm">
+                                <i class="fas fa-search me-1"></i>搜索此文档
+                            </button>
+                        </form>
+                        {% endif %}
+                    </div>
+                </div>
+            </div>
+        </div>
+        {% endfor %}
+    {% else %}
+        <div class="col-12">
+            <div class="text-center py-5">
+                <i class="fas fa-file-pdf fa-3x text-muted mb-3"></i>
+                <h3 class="text-muted">暂无PDF文档</h3>
+                <p class="text-muted">开始上传您的第一个PDF文档吧！</p>
+                <a href="{% url 'pdfs:pdf_upload' %}" class="btn btn-primary">
+                    <i class="fas fa-upload me-1"></i>上传PDF文档
+                </a>
+            </div>
+        </div>
+    {% endif %}
+</div>
+
+<!-- 分页 -->
+{% if is_paginated %}
+<div class="row">
+    <div class="col-12">
+        <nav aria-label="PDF文档分页">
+            <ul class="pagination justify-content-center">
+                {% if page_obj.has_previous %}
+                    <li class="page-item">
+                        <a class="page-link" href="?page=1">首页</a>
+                    </li>
+                    <li class="page-item">
+                        <a class="page-link" href="?page={{ page_obj.previous_page_number }}">上一页</a>
+                    </li>
+                {% endif %}
+                
+                <li class="page-item active">
+                    <span class="page-link">
+                        第 {{ page_obj.number }} 页 / 共 {{ page_obj.paginator.num_pages }} 页
+                    </span>
+                </li>
+                
+                {% if page_obj.has_next %}
+                    <li class="page-item">
+                        <a class="page-link" href="?page={{ page_obj.next_page_number }}">下一页</a>
+                    </li>
+                    <li class="page-item">
+                        <a class="page-link" href="?page={{ page_obj.paginator.num_pages }}">末页</a>
+                    </li>
+                {% endif %}
+            </ul>
+        </nav>
+    </div>
+</div>
+{% endif %}
+{% endblock %}

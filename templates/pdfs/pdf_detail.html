@@ -1,0 +1,537 @@
+{% extends 'base.html' %}
+{% load static %}
+
+{% block title %}{{ pdf.title }} - PDF详情{% endblock %}
+
+{% block extra_css %}
+<style>
+#pdfContainer {
+    border: 1px solid #ddd;
+    border-radius: 5px;
+    background: #f8f9fa;
+    position: relative;
+    overflow: hidden;
+}
+
+#pdfCanvas {
+    display: block;
+    margin: 0 auto;
+    box-shadow: 0 2px 8px rgba(0,0,0,0.1);
+}
+
+.pdf-controls {
+    background: #fff;
+    border-bottom: 1px solid #ddd;
+    padding: 10px;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    flex-wrap: wrap;
+}
+
+.pdf-controls button {
+    border: none;
+    background: #f8f9fa;
+    padding: 5px 10px;
+    border-radius: 3px;
+    cursor: pointer;
+}
+
+.pdf-controls button:hover {
+    background: #e9ecef;
+}
+
+.pdf-controls button:disabled {
+    opacity: 0.5;
+    cursor: not-allowed;
+}
+
+.search-box {
+    flex: 1;
+    min-width: 300px;
+}
+
+.search-results-panel {
+    max-height: 400px;
+    overflow-y: auto;
+    border: 1px solid #ddd;
+    border-radius: 5px;
+    background: white;
+}
+
+.search-result-item {
+    padding: 10px;
+    border-bottom: 1px solid #eee;
+    cursor: pointer;
+}
+
+.search-result-item:hover {
+    background: #f8f9fa;
+}
+
+.search-result-item.active {
+    background: #e3f2fd;
+    border-left: 3px solid #2196f3;
+}
+
+.highlight {
+    background-color: yellow;
+    font-weight: bold;
+}
+
+.page-info {
+    background: #fff;
+    padding: 5px 10px;
+    border-radius: 3px;
+    font-size: 0.9em;
+}
+
+#loadingSpinner {
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    transform: translate(-50%, -50%);
+    z-index: 10;
+}
+</style>
+{% endblock %}
+
+{% block content %}
+<div class="row">
+    <!-- PDF信息 -->
+    <div class="col-12 mb-4">
+        <div class="card">
+            <div class="card-body">
+                <div class="row">
+                    <div class="col-md-8">
+                        <h1 class="h3 mb-3">
+                            <i class="fas fa-file-pdf text-danger me-2"></i>{{ pdf.title }}
+                        </h1>
+                        
+                        {% if pdf.description %}
+                        <p class="text-muted mb-3">{{ pdf.description }}</p>
+                        {% endif %}
+                        
+                        <div class="row">
+                            <div class="col-sm-6">
+                                <small class="text-muted">
+                                    <i class="fas fa-file-alt me-1"></i>总页数：{{ pdf.total_pages }} 页
+                                </small>
+                            </div>
+                            <div class="col-sm-6">
+                                <small class="text-muted">
+                                    <i class="fas fa-hdd me-1"></i>文件大小：{{ pdf.get_file_size_display }}
+                                </small>
+                            </div>
+                            <div class="col-sm-6">
+                                <small class="text-muted">
+                                    <i class="fas fa-clock me-1"></i>上传时间：{{ pdf.uploaded_at|date:"Y-m-d H:i" }}
+                                </small>
+                            </div>
+                            <div class="col-sm-6">
+                                {% if pdf.is_processed %}
+                                    <span class="badge bg-success">
+                                        <i class="fas fa-check me-1"></i>已处理
+                                    </span>
+                                {% else %}
+                                    <span class="badge bg-warning">
+                                        <i class="fas fa-clock me-1"></i>处理中
+                                    </span>
+                                {% endif %}
+                            </div>
+                        </div>
+                    </div>
+                    
+                    <div class="col-md-4 text-end">
+                        <div class="btn-group" role="group">
+                            <a href="{{ pdf.file.url }}" class="btn btn-outline-primary" target="_blank">
+                                <i class="fas fa-download me-1"></i>下载原文件
+                            </a>
+                            <a href="{% url 'pdfs:pdf_list' %}" class="btn btn-secondary">
+                                <i class="fas fa-arrow-left me-1"></i>返回列表
+                            </a>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<div class="row">
+    <!-- 搜索面板 -->
+    <div class="col-lg-4 mb-4">
+        <div class="card">
+            <div class="card-header">
+                <h5 class="mb-0">
+                    <i class="fas fa-search me-2"></i>文档内搜索
+                </h5>
+            </div>
+            <div class="card-body">
+                <form id="searchForm">
+                    <div class="input-group mb-3">
+                        <input type="text" class="form-control" id="searchInput" 
+                               placeholder="输入关键词：油门踏板、挂车控制模块等">
+                        <button type="submit" class="btn btn-primary">
+                            <i class="fas fa-search"></i>
+                        </button>
+                    </div>
+                </form>
+                
+                <div id="searchResults" class="search-results-panel" style="display: none;">
+                    <div id="resultsHeader" class="p-2 bg-light border-bottom">
+                        <small class="text-muted">搜索结果</small>
+                    </div>
+                    <div id="resultsList"></div>
+                </div>
+                
+                <div id="searchStatus" class="text-center text-muted" style="display: none;">
+                    <i class="fas fa-spinner fa-spin me-1"></i>搜索中...
+                </div>
+            </div>
+        </div>
+        
+        <!-- 搜索历史或建议 -->
+        <div class="card mt-3">
+            <div class="card-header">
+                <h6 class="mb-0">
+                    <i class="fas fa-lightbulb me-2"></i>搜索建议
+                </h6>
+            </div>
+            <div class="card-body">
+                <div class="d-flex flex-wrap gap-2">
+                    <button class="btn btn-sm btn-outline-secondary search-suggestion" data-query="油门踏板">
+                        油门踏板
+                    </button>
+                    <button class="btn btn-sm btn-outline-secondary search-suggestion" data-query="挂车控制模块">
+                        挂车控制模块
+                    </button>
+                    <button class="btn btn-sm btn-outline-secondary search-suggestion" data-query="ECU">
+                        ECU
+                    </button>
+                    <button class="btn btn-sm btn-outline-secondary search-suggestion" data-query="传感器">
+                        传感器
+                    </button>
+                    <button class="btn btn-sm btn-outline-secondary search-suggestion" data-query="继电器">
+                        继电器
+                    </button>
+                    <button class="btn btn-sm btn-outline-secondary search-suggestion" data-query="保险丝">
+                        保险丝
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+    
+    <!-- PDF查看器 -->
+    <div class="col-lg-8">
+        <div class="card">
+            <div class="card-body p-0">
+                <div id="pdfContainer">
+                    <!-- PDF控制栏 -->
+                    <div class="pdf-controls">
+                        <button id="prevPage" title="上一页">
+                            <i class="fas fa-chevron-left"></i>
+                        </button>
+                        <button id="nextPage" title="下一页">
+                            <i class="fas fa-chevron-right"></i>
+                        </button>
+                        
+                        <div class="page-info">
+                            <span>页码：</span>
+                            <input type="number" id="pageInput" min="1" max="{{ pdf.total_pages }}" 
+                                   value="1" style="width: 60px; text-align: center;">
+                            <span>/ {{ pdf.total_pages }}</span>
+                        </div>
+                        
+                        <button id="zoomOut" title="缩小">
+                            <i class="fas fa-search-minus"></i>
+                        </button>
+                        <button id="zoomIn" title="放大">
+                            <i class="fas fa-search-plus"></i>
+                        </button>
+                        
+                        <div class="page-info">
+                            <span id="zoomLevel">100%</span>
+                        </div>
+                        
+                        <button id="fitWidth" title="适应宽度">
+                            <i class="fas fa-arrows-alt-h"></i>
+                        </button>
+                        <button id="fitPage" title="适应页面">
+                            <i class="fas fa-expand-arrows-alt"></i>
+                        </button>
+                    </div>
+                    
+                    <!-- PDF画布 -->
+                    <div style="text-align: center; position: relative;">
+                        <div id="loadingSpinner">
+                            <i class="fas fa-spinner fa-spin fa-2x text-primary"></i>
+                            <div class="mt-2">加载中...</div>
+                        </div>
+                        <canvas id="pdfCanvas"></canvas>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<!-- PDF.js -->
+<script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
+
+<script>
+// PDF.js 配置
+pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
+
+// 全局变量
+let pdfDoc = null;
+let pageNum = 1;
+let pageRendering = false;
+let pageNumPending = null;
+let scale = 1.0;
+let canvas = document.getElementById('pdfCanvas');
+let ctx = canvas.getContext('2d');
+let currentSearchResults = [];
+let currentResultIndex = 0;
+
+// 加载PDF文档
+function loadPDF() {
+    const loadingTask = pdfjsLib.getDocument('{{ pdf.file.url }}');
+    loadingTask.promise.then(function(pdf) {
+        pdfDoc = pdf;
+        document.getElementById('loadingSpinner').style.display = 'none';
+        renderPage(pageNum);
+    }).catch(function(error) {
+        console.error('加载PDF失败:', error);
+        document.getElementById('loadingSpinner').innerHTML = '<div class="text-danger">PDF加载失败</div>';
+    });
+}
+
+// 渲染页面
+function renderPage(num) {
+    pageRendering = true;
+    
+    pdfDoc.getPage(num).then(function(page) {
+        const viewport = page.getViewport({scale: scale});
+        canvas.height = viewport.height;
+        canvas.width = viewport.width;
+        
+        const renderContext = {
+            canvasContext: ctx,
+            viewport: viewport
+        };
+        
+        const renderTask = page.render(renderContext);
+        renderTask.promise.then(function() {
+            pageRendering = false;
+            if (pageNumPending !== null) {
+                renderPage(pageNumPending);
+                pageNumPending = null;
+            }
+        });
+    });
+    
+    // 更新页码显示
+    document.getElementById('pageInput').value = num;
+    updatePageControls();
+}
+
+// 排队渲染页面
+function queueRenderPage(num) {
+    if (pageRendering) {
+        pageNumPending = num;
+    } else {
+        renderPage(num);
+    }
+}
+
+// 更新页面控制按钮状态
+function updatePageControls() {
+    document.getElementById('prevPage').disabled = (pageNum <= 1);
+    document.getElementById('nextPage').disabled = (pageNum >= {{ pdf.total_pages }});
+}
+
+// 页面控制事件
+document.getElementById('prevPage').addEventListener('click', function() {
+    if (pageNum <= 1) return;
+    pageNum--;
+    queueRenderPage(pageNum);
+});
+
+document.getElementById('nextPage').addEventListener('click', function() {
+    if (pageNum >= {{ pdf.total_pages }}) return;
+    pageNum++;
+    queueRenderPage(pageNum);
+});
+
+document.getElementById('pageInput').addEventListener('change', function() {
+    const page = parseInt(this.value);
+    if (page >= 1 && page <= {{ pdf.total_pages }}) {
+        pageNum = page;
+        queueRenderPage(pageNum);
+    } else {
+        this.value = pageNum;
+    }
+});
+
+// 缩放控制
+document.getElementById('zoomIn').addEventListener('click', function() {
+    scale *= 1.2;
+    updateZoomLevel();
+    queueRenderPage(pageNum);
+});
+
+document.getElementById('zoomOut').addEventListener('click', function() {
+    scale /= 1.2;
+    updateZoomLevel();
+    queueRenderPage(pageNum);
+});
+
+document.getElementById('fitWidth').addEventListener('click', function() {
+    const containerWidth = document.getElementById('pdfContainer').clientWidth - 40;
+    pdfDoc.getPage(pageNum).then(function(page) {
+        const viewport = page.getViewport({scale: 1});
+        scale = containerWidth / viewport.width;
+        updateZoomLevel();
+        queueRenderPage(pageNum);
+    });
+});
+
+document.getElementById('fitPage').addEventListener('click', function() {
+    const container = document.getElementById('pdfContainer');
+    const containerWidth = container.clientWidth - 40;
+    const containerHeight = container.clientHeight - 80;
+    
+    pdfDoc.getPage(pageNum).then(function(page) {
+        const viewport = page.getViewport({scale: 1});
+        const scaleX = containerWidth / viewport.width;
+        const scaleY = containerHeight / viewport.height;
+        scale = Math.min(scaleX, scaleY);
+        updateZoomLevel();
+        queueRenderPage(pageNum);
+    });
+});
+
+function updateZoomLevel() {
+    document.getElementById('zoomLevel').textContent = Math.round(scale * 100) + '%';
+}
+
+// 搜索功能
+document.getElementById('searchForm').addEventListener('submit', function(e) {
+    e.preventDefault();
+    const query = document.getElementById('searchInput').value.trim();
+    if (query) {
+        performSearch(query);
+    }
+});
+
+// 搜索建议按钮
+document.querySelectorAll('.search-suggestion').forEach(button => {
+    button.addEventListener('click', function() {
+        const query = this.dataset.query;
+        document.getElementById('searchInput').value = query;
+        performSearch(query);
+    });
+});
+
+// 执行搜索
+function performSearch(query) {
+    document.getElementById('searchStatus').style.display = 'block';
+    document.getElementById('searchResults').style.display = 'none';
+    
+    fetch('{% url "pdfs:search_api" %}', {
+        method: 'POST',
+        headers: {
+            'Content-Type': 'application/json',
+            'X-CSRFToken': document.querySelector('[name=csrfmiddlewaretoken]').value
+        },
+        body: JSON.stringify({
+            query: query,
+            pdf_id: {{ pdf.id }}
+        })
+    })
+    .then(response => response.json())
+    .then(data => {
+        document.getElementById('searchStatus').style.display = 'none';
+        if (data.success) {
+            displaySearchResults(data.results, query);
+        } else {
+            alert('搜索失败：' + data.error);
+        }
+    })
+    .catch(error => {
+        document.getElementById('searchStatus').style.display = 'none';
+        console.error('搜索错误:', error);
+        alert('搜索请求失败');
+    });
+}
+
+// 显示搜索结果
+function displaySearchResults(results, query) {
+    currentSearchResults = results;
+    currentResultIndex = 0;
+    
+    const resultsContainer = document.getElementById('resultsList');
+    const resultsHeader = document.getElementById('resultsHeader');
+    
+    if (results.length === 0) {
+        resultsContainer.innerHTML = '<div class="p-3 text-center text-muted">未找到相关内容</div>';
+    } else {
+        resultsHeader.innerHTML = `<small class="text-muted">找到 ${results.length} 个结果</small>`;
+        
+        let html = '';
+        results.forEach((result, index) => {
+            html += `
+                <div class="search-result-item" data-index="${index}" onclick="jumpToResult(${index})">
+                    <div class="fw-bold">第 ${result.page_number} 页</div>
+                    <div class="small text-muted">相关度: ${result.relevance_score.toFixed(1)}</div>
+                    <div class="small">${highlightMatches(result.matches[0]?.context || '', query)}</div>
+                </div>
+            `;
+        });
+        resultsContainer.innerHTML = html;
+        
+        // 自动跳转到第一个结果
+        if (results.length > 0) {
+            jumpToResult(0);
+        }
+    }
+    
+    document.getElementById('searchResults').style.display = 'block';
+}
+
+// 跳转到搜索结果
+function jumpToResult(index) {
+    if (index < 0 || index >= currentSearchResults.length) return;
+    
+    currentResultIndex = index;
+    const result = currentSearchResults[index];
+    
+    // 高亮当前结果
+    document.querySelectorAll('.search-result-item').forEach((item, i) => {
+        item.classList.toggle('active', i === index);
+    });
+    
+    // 跳转到对应页面
+    if (result.page_number !== pageNum) {
+        pageNum = result.page_number;
+        queueRenderPage(pageNum);
+    }
+}
+
+// 高亮搜索关键词
+function highlightMatches(text, query) {
+    if (!text || !query) return text;
+    const regex = new RegExp(`(${query})`, 'gi');
+    return text.replace(regex, '<span class="highlight">$1</span>');
+}
+
+// 页面加载完成后初始化
+document.addEventListener('DOMContentLoaded', function() {
+    loadPDF();
+});
+</script>
+{% endblock %}
